@@ -52,7 +52,7 @@ private readonly autoSuggestionUrl =
   protected readonly messages = signal<ChatMessage[]>([
     {
       sender: 'agent',
-      text: 'Hello! I’m your Claim Intelligence Assistant. Ask me a question about a policy or claim document.',
+      text: 'Hello! I’m your Claim Intelligence Agent. Ask me a question about a policy or claim document.',
       time: 'Now'
     }
   ]);

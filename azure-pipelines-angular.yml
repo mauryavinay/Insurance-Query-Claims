@@ -1,10 +1,16 @@
+# Node.js with Angular
+# Build a Node.js project that uses Angular.
+# Add steps that analyze code, save build artifacts, deploy, and more:
+# https://docs.microsoft.com/azure/devops/pipelines/languages/javascript
+
+
 trigger:
   branches:
     include:
       - main
   paths:
     include:
-      - UI/*
+      - UI/**
       - azure-pipelines-angular.yml
 
 pr: none
@@ -15,12 +21,11 @@ pool:
 variables:
   nodeVersion: '20.x'
   uiDir: 'UI'
-  # Output folder produced by `ng build` (dist/<project-name>/browser)
   buildOutput: 'UI/dist/claim-intelligence-ui/browser'
 
 steps:
 
-# 1. Checkout source code
+# 1. Checkout source
 - checkout: self
 
 # 2. Install Node.js
@@ -31,15 +36,21 @@ steps:
 
 # 3. Install dependencies
 - script: npm ci
-  workingDirectory: $(uiDir)
+  workingDirectory: '$(uiDir)'
   displayName: 'Install Angular dependencies'
 
 # 4. Build Angular
 - script: npm run build
-  workingDirectory: $(uiDir)
+  workingDirectory: '$(uiDir)'
   displayName: 'Build Angular application'
 
-# 5. Deploy to Azure Static Web Apps
+# 5. Verify build output
+- script: |
+    echo "Checking Angular build output..."
+    ls -la "$(buildOutput)"
+  displayName: 'Verify build output'
+
+# 6. Deploy to Azure Static Web Apps
 - task: AzureStaticWebApp@0
   displayName: 'Deploy Angular application'
   inputs:
