@@ -1,0 +1,5 @@
+pdfplumber>=0.11,<1.0
+pypdf>=5,<8
+encoder=bge-m3
+model1=qwen3:4b
+model2=qwen3:8b

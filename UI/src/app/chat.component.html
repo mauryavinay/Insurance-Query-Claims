@@ -1,0 +1,120 @@
+<div class="chat-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2 4.5 5.2v5.7c0 5.1 3.2 9.8 7.5 11.1 4.3-1.3 7.5-6 7.5-11.1V5.2L12 2Zm3.7 8.2-4.2 4.2a1 1 0 0 1-1.4 0l-2.1-2.1 1.4-1.4 1.4 1.4 3.5-3.5 1.4 1.4Z"/></svg>
+      </div>
+      <div><strong>Claim</strong><span>Intelligence</span></div>
+    </div>
+
+    <button class="new-chat" type="button" (click)="draft = ''">
+      <span class="plus">+</span> New conversation
+    </button>
+
+    <nav class="history" aria-label="Conversation history">
+      <p>Recent</p>
+      <button class="history-item active" type="button">
+        <span>Claim CLM-2026-0841</span><small>Coverage eligibility</small>
+      </button>
+      <button class="history-item" type="button">
+        <span>Policy POL-87452</span><small>Exclusions review</small>
+      </button>
+      <button class="history-item" type="button">
+        <span>Claim CLM-2026-0729</span><small>Document checklist</small>
+      </button>
+    </nav>
+
+    <div class="profile">
+      <div class="avatar">AP</div>
+      <div><strong>Alex Patel</strong><small>Claims Analyst</small></div>
+      <button type="button" aria-label="More profile options">•••</button>
+    </div>
+  </aside>
+
+  <main class="conversation">
+    <header class="topbar">
+      <div>
+        <span class="status-dot"></span>
+        <strong>Claim Assistant</strong>
+        <small>Online</small>
+      </div>
+      <div class="top-actions">
+        <div class="environment-toggle" aria-label="Database environment">
+          <button type="button" [class.active]="environment() === 'dev'" (click)="setEnvironment('dev')">Dev</button>
+          <button type="button" [class.active]="environment() === 'test'" (click)="setEnvironment('test')">Test</button>
+        </div>
+        <button type="button" aria-label="Search">⌕</button>
+        <button type="button" aria-label="Notifications"><span class="bell">●</span> ♢</button>
+      </div>
+    </header>
+
+    <section class="messages" aria-live="polite">
+      @for (message of messages(); track $index) {
+        <article class="message-row" [class.user]="message.sender === 'user'">
+          @if (message.sender === 'agent') {
+            <div class="agent-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 2 4.5 5.2v5.7c0 5.1 3.2 9.8 7.5 11.1 4.3-1.3 7.5-6 7.5-11.1V5.2L12 2Zm3.7 8.2-4.2 4.2a1 1 0 0 1-1.4 0l-2.1-2.1 1.4-1.4 1.4 1.4 3.5-3.5 1.4 1.4Z"/></svg>
+            </div>
+            <div class="bubble markdown-answer" [innerHTML]="renderMarkdown(message.text)"></div>
+          } @else {
+            <div class="bubble">{{ message.text }}</div>
+          }
+          <div class="message-wrap">
+            <time>{{ message.time }}</time>
+            @if (message.sender === 'agent' && message.modelUsed) {
+              <span class="model-label">Model: {{ message.modelUsed }}</span>
+            }
+          </div>
+        </article>
+      }
+
+      @if (isSending()) {
+        <article class="message-row loading-row" aria-live="polite" aria-label="Generating response">
+          <div class="agent-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2 4.5 5.2v5.7c0 5.1 3.2 9.8 7.5 11.1 4.3-1.3 7.5-6 7.5-11.1V5.2L12 2Zm3.7 8.2-4.2 4.2a1 1 0 0 1-1.4 0l-2.1-2.1 1.4-1.4 1.4 1.4 3.5-3.5 1.4 1.4Z"/></svg>
+          </div>
+          <div class="loading-card">
+            <div class="loading-label">
+              <span>Analyzing policy sources</span>
+              <span class="loading-status">
+                <strong>{{ elapsedSeconds() }}s elapsed</strong>
+                <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              </span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-label="Searching and generating answer">
+              <div class="progress-value"></div>
+            </div>
+          </div>
+        </article>
+      }
+
+      @if (isLoadingSuggestions()) {
+        <div class="suggestions-loading">Finding related follow-up questions...</div>
+      } @else if (suggestions().length) {
+        <div class="suggestions">
+          @for (suggestion of suggestions(); track suggestion) {
+            <button type="button" (click)="useSuggestion(suggestion)">{{ suggestion }}</button>
+          }
+        </div>
+      }
+    </section>
+
+    <footer class="composer-area">
+      <form class="composer" (submit)="$event.preventDefault(); sendMessage()">
+        <button class="attach" type="button" aria-label="Attach file">＋</button>
+        <input
+          [(ngModel)]="draft"
+          name="draft"
+          autocomplete="off"
+          [disabled]="isSending()"
+          placeholder="Ask about a claim, policy, or document..."
+          aria-label="Message"
+        />
+        <button class="send" type="submit" aria-label="Send message" [disabled]="isSending()">
+          <svg viewBox="0 0 24 24"><path d="m3 20 18-8L3 4v6l13 2-13 2v6Z"/></svg>
+        </button>
+      </form>
+      <p>Claim Intelligence can make mistakes. Verify important information.</p>
+    </footer>
+  </main>
+</div>
