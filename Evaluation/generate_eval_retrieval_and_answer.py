@@ -28,15 +28,16 @@ CLOUDFLARE_BGE_M3_URL = os.getenv(
 QDRANT_URL = os.getenv("QDRANT_URL", "")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "acko_policy_chunks")
-GROQ_MAX_RETRIES = int(os.getenv("GROQ_MAX_RETRIES", "6"))
-GROQ_MIN_WAIT_SECONDS = float(os.getenv("GROQ_MIN_WAIT_SECONDS", "60"))
+INFERENCE_MAX_RETRIES = int(os.getenv("INFERENCE_MAX_RETRIES", "6"))
+INFERENCE_MIN_WAIT_SECONDS = float(os.getenv("INFERENCE_MIN_WAIT_SECONDS", "5"))
 
 
-def load_groq_config() -> dict[str, str]:
+def load_inference_config() -> dict[str, str]:
+    base_url = os.getenv("DEEPINFRA_URL", "https://api.deepinfra.com/v1/openai")
     return {
-        "url": os.getenv("GROQ_URL", "https://api.groq.com/openai/v1/chat/completions"),
-        "api_key": os.getenv("GROQ_API_KEY", ""),
-        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        "url": f"{base_url.rstrip('/')}/chat/completions",
+        "api_key": os.getenv("TestDeepInfraKey", ""),
+        "model": os.getenv("DEEPINFRA_MODEL", "openai/gpt-oss-120b"),
     }
 
 
@@ -51,9 +52,9 @@ def require_config() -> None:
     if not QDRANT_API_KEY:
         missing.append("QDRANT_API_KEY")
 
-    groq = load_groq_config()
-    if not groq["api_key"]:
-        missing.append("GROQ_API_KEY")
+    inference = load_inference_config()
+    if not inference["api_key"]:
+        missing.append("TestDeepInfraKey")
 
     if missing:
         raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
@@ -149,7 +150,7 @@ def _extract_retry_seconds(response: requests.Response, error_text: str) -> floa
     return 1.0
 
 
-def _post_groq_with_retry(
+def _post_inference_with_retry(
     url: str,
     headers: dict[str, str],
     payload: dict[str, Any],
@@ -157,22 +158,28 @@ def _post_groq_with_retry(
     allow_json_validate_400: bool = False,
 ) -> requests.Response:
     last_error = ""
-    for attempt in range(1, GROQ_MAX_RETRIES + 1):
+    for attempt in range(1, INFERENCE_MAX_RETRIES + 1):
+        print(f"DeepInfra request attempt {attempt}/{INFERENCE_MAX_RETRIES}", flush=True)
         response = requests.post(url, headers=headers, json=payload, timeout=timeout_seconds)
 
         if response.status_code < 400:
+            print(f"DeepInfra request succeeded on attempt {attempt}", flush=True)
             return response
 
         error_text = response.text[:1000] if hasattr(response, "text") else ""
-        last_error = f"Groq cloud request failed ({response.status_code}): {error_text}"
+        last_error = f"DeepInfra request failed ({response.status_code}): {error_text}"
 
         if allow_json_validate_400 and response.status_code == 400 and "json_validate_failed" in error_text:
             return response
 
         if response.status_code == 429 and "rate_limit_exceeded" in error_text:
             wait_seconds = _extract_retry_seconds(response, error_text)
-            wait_seconds = max(wait_seconds, GROQ_MIN_WAIT_SECONDS)
-            if attempt < GROQ_MAX_RETRIES:
+            wait_seconds = max(wait_seconds, INFERENCE_MIN_WAIT_SECONDS)
+            if attempt < INFERENCE_MAX_RETRIES:
+                print(
+                    f"DeepInfra rate limited on attempt {attempt}; waiting {wait_seconds:.1f}s before retry",
+                    flush=True,
+                )
                 time.sleep(wait_seconds)
                 continue
 
@@ -181,18 +188,21 @@ def _post_groq_with_retry(
         except requests.HTTPError as exc:
             raise RuntimeError(last_error) from exc
 
-    raise RuntimeError(last_error or "Groq cloud request failed after retries")
+    raise RuntimeError(last_error or "DeepInfra request failed after retries")
 
 
-def generate_groq_answer(query: str, context: str, timeout_seconds: float = 300) -> tuple[str, list[int]]:
-    groq = load_groq_config()
+def generate_inference_answer(query: str, context: str, timeout_seconds: float = 300) -> tuple[str, list[int]]:
+    inference = load_inference_config()
 
     system_prompt = (
         "You are Claim Intelligence Assistant. Analyze all supplied policy sources. "
-        "Select the two sources that are most relevant to the question. "
-        "Return a concise Markdown answer based only on those two sources. "
-        "Use 3-5 short bullets or 2-3 short sections. "
-        "Do not invent policy terms, coverage, exclusions, deadlines, or claim decisions. "
+        "Select the two sources that are most relevant and useful for answering the question. "
+        "Then provide a concise Markdown summary based on those two sources. "
+        "Use relevant headings such as '## Summary', '## Coverage', '## Exclusions', '## Key Conditions', or '## Action Required' only when applicable. "
+        "Use 3-5 short bullet points under headings; do not write a long narrative. "
+        "Do not repeat source text. Do not mention all five sources. "
+        "If neither source answers the question sufficiently, say that it cannot be determined. "
+        "Do not invent coverage, exclusions, deadlines, claim decisions, or policy terms. "
         "Return valid JSON only in this exact format: "
         '{"selected_sources":[1,2],"summary":"..."}'
     )
@@ -203,19 +213,19 @@ def generate_groq_answer(query: str, context: str, timeout_seconds: float = 300)
     ]
 
     headers = {
-        "Authorization": f"Bearer {groq['api_key']}",
+        "Authorization": f"Bearer {inference['api_key']}",
         "Content-Type": "application/json",
     }
     json_payload = {
-        "model": groq["model"],
+        "model": inference["model"],
         "messages": messages,
         "temperature": 0.1,
         "max_completion_tokens": 500,
         "response_format": {"type": "json_object"},
     }
 
-    response = _post_groq_with_retry(
-        groq["url"],
+    response = _post_inference_with_retry(
+        inference["url"],
         headers,
         json_payload,
         timeout_seconds,
@@ -225,13 +235,13 @@ def generate_groq_answer(query: str, context: str, timeout_seconds: float = 300)
     # Fallback to non-JSON mode if the model fails JSON validation.
     if response.status_code == 400 and "json_validate_failed" in response.text:
         fallback_payload = {
-            "model": groq["model"],
+            "model": inference["model"],
             "messages": messages,
             "temperature": 0.1,
             "max_completion_tokens": 700,
         }
-        response = _post_groq_with_retry(
-            groq["url"],
+        response = _post_inference_with_retry(
+            inference["url"],
             headers,
             fallback_payload,
             timeout_seconds,
@@ -240,14 +250,14 @@ def generate_groq_answer(query: str, context: str, timeout_seconds: float = 300)
     payload: dict[str, Any] = response.json()
     raw_answer = payload.get("choices", [{}])[0].get("message", {}).get("content", "")
     if not isinstance(raw_answer, str) or not raw_answer.strip():
-        raise RuntimeError("Groq did not return an answer")
+        raise RuntimeError("DeepInfra did not return an answer")
 
     try:
         parsed = json.loads(raw_answer)
         summary = parsed["summary"]
         selected_sources = parsed["selected_sources"]
         if not isinstance(summary, str) or not isinstance(selected_sources, list):
-            raise ValueError("Invalid Groq JSON")
+            raise ValueError("Invalid DeepInfra JSON")
 
         valid_indices = [
             int(index)
@@ -258,6 +268,62 @@ def generate_groq_answer(query: str, context: str, timeout_seconds: float = 300)
         return summary.strip(), valid_indices
     except (json.JSONDecodeError, KeyError, TypeError, ValueError):
         return raw_answer.strip(), []
+
+
+def _normalize_answer_text(text: str) -> str:
+    # Normalize common Unicode punctuation so CSV consumers render text consistently.
+    replacements = {
+        "\u2011": "-",  # non-breaking hyphen
+        "\u2013": "-",  # en dash
+        "\u2014": "-",  # em dash
+        "\u202f": " ",  # narrow no-break space
+        "\u00a0": " ",  # non-breaking space
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+    }
+    normalized = text
+    for source, target in replacements.items():
+        normalized = normalized.replace(source, target)
+    return normalized
+
+
+def _selected_retrieval_items(retrieved: list[dict[str, Any]], selected_sources: list[int]) -> list[dict[str, Any]]:
+    if selected_sources:
+        picked = [retrieved[index - 1] for index in selected_sources if 1 <= index <= len(retrieved)]
+        if picked:
+            return picked
+    return retrieved[:2]
+
+
+def _append_sources_to_answer(answer: str, retrieved: list[dict[str, Any]], selected_sources: list[int]) -> str:
+    base_answer = _normalize_answer_text(answer.strip())
+    if not base_answer:
+        return base_answer
+
+    selected_items = _selected_retrieval_items(retrieved, selected_sources)
+    source_names: list[str] = []
+    seen: set[str] = set()
+    for item in selected_items:
+        name = str(item.get("document_name") or "").strip()
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        source_names.append(name)
+        if len(source_names) == 3:
+            break
+
+    if not source_names:
+        return base_answer
+
+    if "sources:" in base_answer.lower():
+        return base_answer
+
+    return f"{base_answer}\n\nSources: {', '.join(source_names)}"
 
 
 def row_to_output(
@@ -300,27 +366,67 @@ def run_evaluation(input_csv: Path = DEFAULT_INPUT_CSV, output_csv: Path = DEFAU
         reader = csv.DictReader(infile)
         rows = list(reader)
 
+    valid_rows = [row for row in rows if (row.get("question") or "").strip()]
+    total_queries = len(valid_rows)
+    print(f"Starting evaluation run: {total_queries} queries to process", flush=True)
+
     outputs: list[dict[str, Any]] = []
+    processed_count = 0
+    success_count = 0
+    error_count = 0
+
     for row in rows:
         question = (row.get("question") or "").strip()
         if not question:
             continue
 
+        processed_count += 1
+        row_id = row.get("id", "")
+        print(
+            f"[{processed_count}/{total_queries}] Executing query"
+            f"{f' (id={row_id})' if row_id else ''}: {question[:120]}",
+            flush=True,
+        )
+
         try:
+            retrieval_start = time.perf_counter()
             retrieved = retrieve_from_qdrant(question, top_k=top_k)
+            retrieval_seconds = time.perf_counter() - retrieval_start
+            print(
+                f"[{processed_count}/{total_queries}] Retrieval completed in {retrieval_seconds:.2f}s",
+                flush=True,
+            )
+
             context = build_context(retrieved)
-            answer, selected_sources = generate_groq_answer(question, context)
+
+            answer_start = time.perf_counter()
+            answer, selected_sources = generate_inference_answer(question, context)
+            answer_seconds = time.perf_counter() - answer_start
+            print(
+                f"[{processed_count}/{total_queries}] Inference completed in {answer_seconds:.2f}s",
+                flush=True,
+            )
+
+            final_answer = _append_sources_to_answer(answer, retrieved, selected_sources)
+            success_count += 1
+            print(
+                f"[{processed_count}/{total_queries}] Response received"
+                f" (sources_selected={len(selected_sources)}, retrieved={len(retrieved)})",
+                flush=True,
+            )
             outputs.append(
                 row_to_output(
                     row,
                     retrieved,
-                    answer,
+                    final_answer,
                     selected_sources,
                     top_k=top_k,
                     processing_error="",
                 )
             )
         except Exception as exc:
+            error_count += 1
+            print(f"[{processed_count}/{total_queries}] Failed: {exc}", flush=True)
             outputs.append(
                 row_to_output(
                     row,
@@ -341,6 +447,12 @@ def run_evaluation(input_csv: Path = DEFAULT_INPUT_CSV, output_csv: Path = DEFAU
         writer = csv.DictWriter(outfile, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(outputs)
+
+    print(
+        f"Completed evaluation run: processed={processed_count}, success={success_count}, errors={error_count}",
+        flush=True,
+    )
+    print(f"Output written to: {output_csv}", flush=True)
 
 
 if __name__ == "__main__":

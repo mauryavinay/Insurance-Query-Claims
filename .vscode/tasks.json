@@ -1,0 +1,36 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "create-v3-eval-csv",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Copy-Item \"g:\\Training\\Principal Architect'\\Claim intelligence project\\Evaluation\\EvaluationRetAndAns\\rag_eval_retrieval_and_answer.csv\" \"g:\\Training\\Principal Architect'\\Claim intelligence project\\Evaluation\\EvaluationRetAndAns\\rag_eval_retrieval_and_answer_v3.csv\" -Force"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "create-v3-eval-csv-fixed",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Copy-Item -LiteralPath 'g:\\Training\\Principal Architect''\\Claim intelligence project\\Evaluation\\EvaluationRetAndAns\\rag_eval_retrieval_and_answer.csv' -Destination 'g:\\Training\\Principal Architect''\\Claim intelligence project\\Evaluation\\EvaluationRetAndAns\\rag_eval_retrieval_and_answer_v3.csv' -Force"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "run-generate-eval-retrieval-answer",
+			"type": "shell",
+			"command": ".venv\\Scripts\\python.exe",
+			"args": [
+				"Evaluation\\generate_eval_retrieval_and_answer.py"
+			],
+			"isBackground": false
+		}
+	]
+}
