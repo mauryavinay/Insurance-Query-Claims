@@ -1,0 +1,71 @@
+
+
+# Python FastAPI
+# Build and deploy the Claim Intelligence RAG API to Azure App Service (Linux).
+
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - Rag/ragapi/APIDeployment/**
+      - azure-pipelines-fastapi.yml
+
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  pythonVersion: '3.11'
+  apiDir: 'Rag/ragapi/APIDeployment'
+  artifactName: 'fastapi-package'
+  # Create an Azure Resource Manager service connection with this name in Azure DevOps,
+  # or replace the value below with your existing service connection name.
+  azureSubscription: 'Vinay Personal Subscription'
+  # Replace with the Azure App Service resource name.
+  webAppName: 'claim-intel-rag-api'
+
+steps:
+  - checkout: self
+    displayName: 'Checkout source'
+
+  - task: UsePythonVersion@0
+    displayName: 'Use Python $(pythonVersion)'
+    inputs:
+      versionSpec: '$(pythonVersion)'
+      addToPath: true
+
+  - script: |
+      python -m pip install --upgrade pip
+      python -m pip install -r requirements.txt
+    workingDirectory: '$(apiDir)'
+    displayName: 'Install FastAPI dependencies'
+
+  - script: |
+      python -m py_compile main.py cloud_answer.py autosuggestion.py
+    workingDirectory: '$(apiDir)'
+    displayName: 'Validate Python source'
+
+  - task: ArchiveFiles@2
+    displayName: 'Package FastAPI application'
+    inputs:
+      rootFolderOrFile: '$(System.DefaultWorkingDirectory)/$(apiDir)'
+      includeRootFolder: false
+      archiveType: zip
+      archiveFile: '$(Build.ArtifactStagingDirectory)/rag-api.zip'
+      replaceExistingArchive: true
+
+  - publish: '$(Build.ArtifactStagingDirectory)/rag-api.zip'
+    artifact: '$(artifactName)'
+    displayName: 'Publish deployment artifact'
+
+  - task: AzureWebApp@1
+    displayName: 'Deploy FastAPI to Azure App Service'
+    inputs:
+      azureSubscription: '$(azureSubscription)'
+      appType: 'webAppLinux'
+      appName: '$(webAppName)'
+      package: '$(Build.ArtifactStagingDirectory)/rag-api.zip'
+      startupCommand: 'python -m uvicorn main:app --host 0.0.0.0 --port 8000'
