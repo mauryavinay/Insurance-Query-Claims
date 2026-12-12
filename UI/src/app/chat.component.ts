@@ -41,13 +41,13 @@ interface AutoSuggestionResponse {
 })
 export class ChatComponent {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://127.0.0.1:8000/chat';
-  private readonly autoSuggestionUrl = 'http://127.0.0.1:8000/autosuggestions';
-  //private readonly apiUrl =
-  //'https://claim-intel-rag-api-e9hkaph8ayfbcyec.centralindia-01.azurewebsites.net/chat';
+  //private readonly apiUrl = 'http://127.0.0.1:8000/chat';
+  //private readonly autoSuggestionUrl = 'http://127.0.0.1:8000/autosuggestions';
+  private readonly apiUrl =
+  'https://claim-intel-rag-api-e9hkaph8ayfbcyec.centralindia-01.azurewebsites.net/chat';
 
-//private readonly autoSuggestionUrl =
-  //'https://claim-intel-rag-api-e9hkaph8ayfbcyec.centralindia-01.azurewebsites.net/autosuggestions';
+  private readonly autoSuggestionUrl =
+  'https://claim-intel-rag-api-e9hkaph8ayfbcyec.centralindia-01.azurewebsites.net/autosuggestions';
 
   protected readonly messages = signal<ChatMessage[]>([
     {
