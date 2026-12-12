@@ -23,7 +23,7 @@ variables:
   artifactName: 'fastapi-package'
   # Create an Azure Resource Manager service connection with this name in Azure DevOps,
   # or replace the value below with your existing service connection name.
-  azureSubscription: 'Vinay Personal Subscription'
+  azureSubscription: 'Azureconnection'
   # Replace with the Azure App Service resource name.
   webAppName: 'claim-intel-rag-api'
 
