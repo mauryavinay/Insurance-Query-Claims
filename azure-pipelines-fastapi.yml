@@ -1,3 +1,5 @@
+
+
 # Python FastAPI
 # Build and deploy the Claim Intelligence RAG API to Azure App Service (Linux).
 
@@ -21,7 +23,7 @@ variables:
   artifactName: 'fastapi-package'
   # Create an Azure Resource Manager service connection with this name in Azure DevOps,
   # or replace the value below with your existing service connection name.
-  azureSubscription: 'Azure-Service-Connection'
+  azureSubscription: 'Azureconnection'
   # Replace with the Azure App Service resource name.
   webAppName: 'claim-intel-rag-api'
 
